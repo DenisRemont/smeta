@@ -49,19 +49,91 @@
     const list = el('div', null, 'template-work-list');
     const selected = new Set(existing?.codes || []);
     const unique = [...new Map(works.map(w => [w.code, w])).values()];
-    function paint() {
-      list.replaceChildren(); count.textContent = `Выбрано работ: ${selected.size}`;
-      const q = search.value.toLowerCase().replace(/ё/g, 'е').trim();
-      const matches = unique.filter(w => !q || `${w.stage} ${w.section} ${w.name}`.toLowerCase().replace(/ё/g, 'е').includes(q));
-      matches.forEach(w => {
-        const label = el('label', null, 'template-work', list);
-        const cb = el('input', null, '', label); cb.type = 'checkbox'; cb.checked = selected.has(w.code);
-        cb.onchange = () => { if (cb.checked) selected.add(w.code); else selected.delete(w.code); count.textContent = `Выбрано работ: ${selected.size}`; };
-        const detail = el('span', null, '', label);
-        el('span', w.name, '', detail);
-        el('small', `${w.stage} · ${w.section} · ${w.unit}`, '', detail);
+    // Та же иерархия, что и в основном справочнике: этап → подраздел → работы.
+    const stageNames = [...new Set(unique.flatMap(w => w.stages || [w.stage]))];
+    const groups = stageNames.map(stage => {
+      const sections = new Map();
+      unique.filter(w => (w.stages || [w.stage]).includes(stage)).forEach(w => {
+        if (!sections.has(w.section)) sections.set(w.section, []);
+        sections.get(w.section).push(w);
       });
-      if (!matches.length) el('p', 'Работы не найдены', 'template-hint', list);
+      return { stage, sections };
+    });
+    const expandedStages = new Set();
+    const expandedSections = new Set();
+    const normalize = s => String(s || '').toLowerCase().replace(/ё/g, 'е');
+    const updateCount = () => { count.textContent = `Выбрано работ: ${selected.size}`; };
+    function makeWorkRow(w, parent) {
+      const label = el('label', null, 'template-work', parent);
+      const cb = el('input', null, '', label);
+      cb.type = 'checkbox'; cb.checked = selected.has(w.code);
+      cb.onchange = () => {
+        if (cb.checked) selected.add(w.code); else selected.delete(w.code);
+        updateCount(); updateBadges();
+      };
+      const detail = el('span', null, '', label);
+      el('span', w.name, '', detail);
+      el('small', w.unit, '', detail);
+    }
+    function updateBadges() {
+      list.querySelectorAll('[data-tpl-stage]').forEach(node => {
+        const stage = node.dataset.tplStage;
+        const codes = new Set(unique.filter(w => (w.stages || [w.stage]).includes(stage) && selected.has(w.code)).map(w => w.code));
+        node.querySelector(':scope > summary small').textContent = codes.size ? `выбрано ${codes.size}` : '';
+      });
+      list.querySelectorAll('[data-tpl-section]').forEach(node => {
+        const codes = new Set((node.workList || []).filter(w => selected.has(w.code)).map(w => w.code));
+        node.querySelector(':scope > summary small').textContent = codes.size ? `выбрано ${codes.size}` : (node.workList || []).length;
+      });
+    }
+    function paint() {
+      list.replaceChildren(); updateCount();
+      const q = normalize(search.value).trim();
+      let found = 0;
+      groups.forEach(({stage, sections}) => {
+        const matchingSections = [...sections].map(([section, rows]) => {
+          const stageMatch = normalize(stageTitle(stage)).includes(q) || normalize(section).includes(q);
+          return [section, q ? rows.filter(w => stageMatch || normalize(w.name).includes(q)) : rows];
+        }).filter(([,rows]) => rows.length);
+        if (!matchingSections.length) return;
+        found += matchingSections.reduce((n,[,rows]) => n + rows.length,0);
+        const stageNode = el('details', null, 'stage-group template-stage', list);
+        stageNode.dataset.tplStage = stage;
+        const stageSummary = el('summary', null, '', stageNode);
+        el('span', stageTitle(stage), '', stageSummary);
+        el('small', '', '', stageSummary);
+        stageNode.open = !!q || expandedStages.has(stage);
+        stageNode.addEventListener('toggle', () => {
+          if (stageNode.open) expandedStages.add(stage); else expandedStages.delete(stage);
+        });
+        matchingSections.forEach(([section, rows]) => {
+          const sectionKey = `${stage}|${section}`;
+          const sectionNode = el('details', null, 'section template-section', stageNode);
+          sectionNode.dataset.tplSection = sectionKey;
+          sectionNode.workList = rows;
+          const summary = el('summary', null, '', sectionNode);
+          el('span', section, '', summary);
+          el('small', '', '', summary);
+          const solo = sections.size === 1;
+          if (solo) sectionNode.classList.add('solo');
+          sectionNode.open = !!q || (solo && stageNode.open) || expandedSections.has(sectionKey);
+          const fill = () => {
+            if (sectionNode.dataset.filled) return;
+            sectionNode.dataset.filled = '1';
+            rows.forEach(w => makeWorkRow(w, sectionNode));
+          };
+          if (sectionNode.open) fill();
+          sectionNode.addEventListener('toggle', () => {
+            if (sectionNode.open) { expandedSections.add(sectionKey); fill(); }
+            else expandedSections.delete(sectionKey);
+          });
+          if (solo) stageNode.addEventListener('toggle', () => {
+            if (stageNode.open) { sectionNode.open = true; fill(); }
+          });
+        });
+      });
+      if (!found) el('p', 'Работы не найдены', 'template-hint', list);
+      updateBadges();
     }
     search.oninput = paint; paint();
     const actions = el('div', null, 'template-actions template-bottom');

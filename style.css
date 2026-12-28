@@ -258,3 +258,17 @@ input[type=text], input[type=search] {
 .template-work span{display:grid;gap:3px}
 .template-bottom{justify-content:flex-end;margin-top:15px}
 @media(max-width:480px){.template-dialog{padding:14px}.template-actions button{flex:1}.template-overlay{align-items:flex-end;padding:0}.template-dialog{max-height:94dvh;border-radius:18px 18px 0 0;width:100%}}
+
+/* Группировка работ в редакторе шаблонов: как в основной смете */
+.template-work-list{max-height:48dvh;overflow-y:auto;border:0;border-radius:0;padding:0 2px 6px}
+.template-stage{margin-top:10px}
+.template-stage > summary{list-style:none}
+.template-stage > summary::-webkit-details-marker{display:none}
+.template-stage .template-section{margin:8px 8px 0;background:#fff;border-radius:12px;overflow:hidden}
+.template-section > summary{display:flex;justify-content:space-between;align-items:center;padding:13px 14px;font-weight:650;cursor:pointer;list-style:none}
+.template-section > summary::-webkit-details-marker{display:none}
+.template-section > summary small{color:#657384;font-weight:400;font-size:13px}
+.template-section[open] > summary{border-bottom:1px solid #edf0f4}
+.template-section.solo > summary{display:none}
+.template-section.solo .template-work:first-of-type{border-top:0}
+.template-work{background:#fff}
