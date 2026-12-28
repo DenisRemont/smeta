@@ -159,7 +159,10 @@ styles.textContent=`
 #objects,.docHead{max-width:800px;margin:0 auto;padding:16px}
 #objects h2{font-size:24px;margin:4px 0 16px}
 #objects details{background:white;border:1px solid var(--line);border-radius:15px;margin:12px 0;overflow:hidden}
-#objects summary{padding:18px 14px;font-weight:650;color:var(--accent);cursor:pointer;overflow-wrap:anywhere}
+#objects summary .who{display:inline-block;vertical-align:middle;width:calc(100% - 28px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#586778;font-weight:400}
+#objects summary .who strong{color:var(--accent);font-weight:700}
+#objects details[open] summary .who{white-space:normal;overflow-wrap:anywhere}
+#objects summary{padding:14px 12px;font-weight:650;color:var(--accent);cursor:pointer;overflow-wrap:anywhere}
 #objects button,.docHead button{font:inherit;font-size:14px;min-height:42px;background:var(--on);color:var(--accent);border:0;border-radius:10px;padding:9px 12px;cursor:pointer}
 #objects .create{width:100%;background:var(--accent);color:white;font-size:16px}
 #objects .rowDoc,.docHead{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding:10px;flex-wrap:wrap}
@@ -235,7 +238,11 @@ function showProjects(expand){
  if(!library.length)action(panel,'Создать первый объект',els.reset.onclick,'create')
  library.forEach(p=>{
   const card=node(panel,'details','');card.open=p===expand
-  node(card,'summary',p.name)
+  const client=(p.estimate.client||'').trim(),addr=(p.estimate.address||'').trim()
+  const who=node(node(card,'summary',''),'span','','who')
+  if(client)node(who,'strong',client)
+  if(addr)node(who,'span',(client?' — ':'')+addr)
+  if(!client&&!addr)node(who,'strong',p.name)
   const row=()=>node(card,'div','','rowDoc')
   const est=row()
   action(est,'Смета',()=>edit(p,p.estimate),'openDoc')
