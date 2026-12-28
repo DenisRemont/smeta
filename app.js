@@ -141,27 +141,142 @@ function current() {
   return state.rooms.find((r) => r.id === state.current) || state.rooms[0];
 }
 
-function save() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+const PROJECTS='smeta-projects-v1'
+let library, project, lastSaved
+const main=document.querySelector('main'), bar=document.querySelector('footer')
+const panel=document.createElement('section')
+panel.id='objects'
+main.before(panel)
+const heading=document.createElement('div')
+heading.className='docHead'
+main.prepend(heading)
+els.docType.hidden=true
+els.reset.disabled=true
+main.hidden=bar.hidden=true
+const styles=document.createElement('style')
+styles.textContent=`
+[hidden]{display:none!important}
+#objects,.docHead{max-width:800px;margin:0 auto;padding:16px}
+#objects h2{font-size:24px;margin:4px 0 16px}
+#objects details{background:white;border:1px solid var(--line);border-radius:15px;margin:12px 0;overflow:hidden}
+#objects summary{padding:18px 14px;font-weight:650;color:var(--accent);cursor:pointer;overflow-wrap:anywhere}
+#objects button,.docHead button{font:inherit;font-size:14px;min-height:42px;background:var(--on);color:var(--accent);border:0;border-radius:10px;padding:9px 12px;cursor:pointer}
+#objects .create{width:100%;background:var(--accent);color:white;font-size:16px}
+#objects .rowDoc,.docHead{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding:10px;flex-wrap:wrap}
+#objects .openDoc,.docHead strong{flex:1;min-width:95px;background:none;font-weight:600;text-align:left;overflow-wrap:anywhere}
+#objects .red{color:#a43531;background:#fff2ee}
+#objects .hint{font-size:14px;color:var(--muted);margin:15px 0}
+.docHead{padding:12px 0;color:var(--accent)}
+.top .link{flex-shrink:0}
+`
+document.head.append(styles)
+function node(parent,tag,text,cls=''){
+ const el=document.createElement(tag);el.className=cls;el.textContent=text;parent.append(el);return el
 }
-
-const docType = () => state.docType || 'Смета';
-
-function renderDocType() {
-  els.docType.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.textContent === docType()));
+function action(parent,text,fn,cls=''){
+ const btn=node(parent,'button',text,cls);btn.type='button';btn.onclick=fn;return btn
 }
-
-function restore() {
-  state = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-  if (!state?.rooms?.length) {
-    state = { client: '', address: '', rooms: [newRoom('Комната 1')] };
-    state.current = state.rooms[0].id;
+function save(){
+ pendingFile=null;els.pdf.textContent='Скачать PDF'
+ try{
+  const value=JSON.stringify(library)
+  if(localStorage.getItem(PROJECTS)!==lastSaved)throw Error()
+  localStorage.setItem(PROJECTS,value);lastSaved=value
+  return true
+ }catch{
+  alert('Изменения не сохранены. Проверь свободное место и убедись, что сайт не открыт в другой вкладке.');return false
+ }
+}
+function blank(p){
+ const room=newRoom('Комната 1')
+ return {client:p?.client||'',address:p?.address||'',rooms:[room],current:room.id,docType:'Смета'}
+}
+const docType=()=>state.docType||'Смета'
+const docTitle=()=>state.actName||docType()
+function restore(){
+ lastSaved=localStorage.getItem(PROJECTS)
+ library=JSON.parse(lastSaved||'null')
+ if(!library){
+  const old=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null')
+  library=[]
+  if(old?.rooms?.length){
+   const p={name:old.address||old.client||'Сохранённая смета',estimate:old,acts:[]}
+   if(old.docType==='Акт'){p.estimate=blank(old);old.actName='Акт';p.acts.push(old)}
+   library.push(p)
   }
-  els.client.value = state.client;
-  els.address.value = state.address;
-  renderDocType();
+  save()
+ }
+ els.reset.disabled=false
+ showProjects(library[0])
 }
-
+function ask(title,value,all){
+ const name=prompt(title,value)?.trim()
+ if(!name)return
+ if(all.some(n=>n.toLowerCase()===name.toLowerCase())){alert('Такое название уже есть.');return}
+ return name
+}
+function newAct(p){
+ const name=ask('Название акта','',p.acts.map(a=>a.actName))
+ if(!name)return
+ const copy=confirm('Перенести работы и объёмы из сметы? Нажми «Отмена», чтобы создать пустой акт.')
+ const a=copy?JSON.parse(JSON.stringify(p.estimate)):blank(p.estimate)
+ a.docType='Акт';a.actName=name;p.acts.push(a);save();edit(p,a)
+}
+function showProjects(expand){
+ main.hidden=bar.hidden=true;panel.hidden=false;panel.replaceChildren()
+ els.reset.textContent='＋ Объект'
+ els.reset.onclick=()=>{
+  const name=ask('Название объекта','',library.map(p=>p.name))
+  if(!name)return
+  const p={name,estimate:blank({address:name}),acts:[]}
+  library.unshift(p);save();showProjects(p)
+ }
+ node(panel,'h2','Мои объекты')
+ if(!library.length)action(panel,'Создать первый объект',els.reset.onclick,'create')
+ library.forEach(p=>{
+  const card=node(panel,'details','');card.open=p===expand
+  node(card,'summary',p.name)
+  const row=()=>node(card,'div','','rowDoc')
+  const est=row()
+  action(est,'Смета',()=>edit(p,p.estimate),'openDoc')
+  action(est,'＋ Создать акт',()=>newAct(p))
+  p.acts.forEach((a,i)=>{
+   const r=row()
+   action(r,a.actName,()=>edit(p,a),'openDoc')
+   action(r,'Изменить',()=>edit(p,a))
+   action(r,'Удалить',()=>{
+    if(!confirm('Удалить «'+a.actName+'» из объекта «'+p.name+'»? Смета и другие акты останутся.'))return
+    p.acts.splice(i,1);save();showProjects(p)
+   },'red')
+  })
+  const tools=row()
+  action(tools,'Переименовать',()=>{
+   const name=ask('Название объекта',p.name,library.filter(x=>x!==p).map(x=>x.name))
+   if(name){if(p.estimate.address===p.name)p.estimate.address=name;p.name=name;save();showProjects(p)}
+  })
+  action(tools,'Удалить объект',()=>{
+   if(!confirm('Удалить объект «'+p.name+'», смету и все акты ('+p.acts.length+')? Отменить удаление нельзя.'))return
+   library.splice(library.indexOf(p),1);save();showProjects()
+  },'red')
+ })
+ node(panel,'p','Нажми на объект, чтобы открыть смету и акты. Изменения сохраняются в этом браузере.','hint')
+ window.scrollTo(0,0)
+}
+function edit(p,a){
+ project=p;state=a
+ panel.hidden=true;main.hidden=bar.hidden=false
+ els.reset.textContent='‹ Объекты'
+ els.reset.onclick=()=>showProjects(p)
+ heading.replaceChildren()
+ node(heading,'strong',p.name+' / '+docTitle())
+ if(a.actName)action(heading,'Переименовать',()=>{
+  const name=ask('Название акта',a.actName,p.acts.filter(x=>x!==a).map(x=>x.actName))
+  if(name){a.actName=name;save();heading.firstChild.textContent=p.name+' / '+name}
+ })
+ else action(heading,'＋ Создать акт',()=>newAct(p))
+ els.client.value=a.client;els.address.value=a.address;els.search.value='';els.only.checked=false
+ renderAll();window.scrollTo(0,0)
+}
 // Пересчитать автоматические объёмы после смены размеров; правленные руками не трогаем
 function syncQty(room) {
   const m = measure(room);
@@ -575,7 +690,7 @@ function buildPdf() {
     logoDataUrl
       ? { columns: [{ image: logoDataUrl, fit: [90, 50], width: 100 }, company], columnGap: 12 }
       : company,
-    { text: `${docType()} от ${date}`, style: 'title' },
+    { text: `${docTitle()} от ${date}`, style: 'title' },
     ...meta.map((text) => ({ text, margin: [0, 0, 0, 2] })),
   ];
   const summary = [];
@@ -651,7 +766,7 @@ function buildPdf() {
     },
   };
 
-  const name = [docType(), els.client.value, date].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '');
+  const name = [docTitle(), els.client.value, date].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '');
   return { pdf: window.pdfMake.createPdf(doc), name: `${name}.pdf` };
 }
 
@@ -754,7 +869,7 @@ async function init() {
     settings = toSettings(parseCsv(conf));
     els.status.textContent = fresh ? '' : 'Нет связи — прайс из последней загрузки';
   } catch {
-    els.status.textContent = 'Не удалось загрузить прайс. Проверьте интернет и обновите страницу.';
+    panel.textContent = 'Не удалось загрузить прайс. Проверьте интернет и обновите страницу.';
     return;
   }
 
@@ -763,11 +878,6 @@ async function init() {
     document.title = `Смета — ${settings['название']}`;
   }
   restore();
-  // Работы, которых больше нет в прайсе, из черновика убираем
-  state.rooms.forEach((r) => Object.keys(r.picked).forEach((code) => {
-    if (!worksByCode.has(code)) delete r.picked[code];
-  }));
-  renderAll();
   logoDataUrl = await loadLogo(settings['логотип']);
 }
 
@@ -775,22 +885,8 @@ els.search.addEventListener('input', applyFilter);
 els.only.addEventListener('change', applyFilter);
 els.client.addEventListener('input', () => { state.client = els.client.value; save(); });
 els.address.addEventListener('input', () => { state.address = els.address.value; save(); });
-els.docType.addEventListener('click', (e) => {
-  if (e.target.tagName !== 'BUTTON') return;
-  state.docType = e.target.textContent;
-  save();
-  renderDocType();
-});
 els.pdf.addEventListener('click', onPdfClick);
-els.reset.addEventListener('click', () => {
-  if (!confirm('Начать новую смету? Текущая очистится.')) return;
-  localStorage.removeItem(STORAGE_KEY);
-  restore();
-  els.search.value = '';
-  els.only.checked = false;
-  renderAll();
-});
-
+panel.textContent='Загружаю прайс…';
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
 init();
