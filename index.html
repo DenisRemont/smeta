@@ -31,7 +31,27 @@
     </div>
   </section>
 
-  <nav class="rooms" id="rooms"></nav>
+  <section style="margin:12px 0"><button type="button" style="background:#1f3a5f;color:white;border:0;border-radius:12px;width:100%;padding:14px;font-size:16px" onclick="sendPurchase(false)">Рассчитать материалы</button><button type="button" class="link" style="margin:8px 0" onclick="sendPurchase(true)">Сохранить файл для переноса</button></section>
+<script>function purchasePayload(){
+ const lines=state.rooms.flatMap(room=>roomLines(room).filter(l=>l.qty>0).map(l=>[l.code,l.unit,l.qty,l.code.startsWith('custom-')?l.name:'']))
+ if(!lines.length)throw Error('Сначала выбери работы и укажи количество.')
+ return JSON.stringify({format:'smeta1',title:docTitle(),client:els.client.value,address:els.address.value,project:project?.name||'',lines})
+}
+function sendPurchase(file){
+ try{
+ const raw=purchasePayload()
+ if(file){
+ const link=document.createElement('a');link.download='smeta-materialy.json'
+ link.href=URL.createObjectURL(new Blob([raw],{type:'application/json'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);return
+ }
+ const bytes=new TextEncoder().encode(raw)
+ if(bytes.length>48000)throw Error('Большая смета. Сохрани файл для переноса и открой его в разделе «Сантехника».')
+ const hash=btoa(Array.from(bytes,x=>String.fromCharCode(x)).join(''))
+ location.assign('https://osnova-zamer-47.bubblyclock65536.chatgpt.site/#smeta1='+hash)
+ }catch(e){alert(e.message)}
+}
+</script>
+<nav class="rooms" id="rooms"></nav>
 
   <section class="card room" id="room"></section>
 
